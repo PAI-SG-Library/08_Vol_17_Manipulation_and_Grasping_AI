@@ -5,258 +5,103 @@
 - [Statera Library Portal](https://statera-library.github.io/)
 <!-- PAI-SG-LINKS:END -->
 
-# Statera Working Group — Physical AI Knowledge Initiative
+# Manipulation and Grasping AI
 
 > **Repository Status: Manuscript Upload in Progress**  
 > The manuscript and technical materials for this repository are currently being prepared and uploaded. Please check back for updates.
 
+## About This Volume
+
+**Manipulation and Grasping AI** provides a systematic engineering account of how robots turn perception, models, motion, contact mechanics, and learned policies into intentional physical interaction with objects. Rather than treating grasping as one isolated motion, the volume connects the complete task chain: identifying and localizing an object, selecting feasible contacts, reaching it without unintended collision, regulating forces and tactile feedback, moving it into a desired configuration, and verifying the outcome. The manuscript ranges from the mathematics of articulated arms to general-purpose embodied manipulation and industrial bin-picking applications. Its twelve chapters preserve a deliberate progression from hardware and analytical foundations through perception, grasp planning, learning, coordination, benchmarking, and field-oriented engineering cases.
+
+Robotic manipulation differs from pure navigation because contact with the environment is often the purpose of an action, not simply an event to avoid. The state of a cup, tool, garment, cable, or mechanical component changes while it is being handled, and the robot must infer which changes are intended, physically achievable, or hazardous. Geometric reachability is necessary but insufficient: tool orientation, payload mass, surface friction, actuator limits, compliance, object stability, collision margins, and the intended downstream task all influence whether a manipulation plan will work. A theoretically valid grasp can still fail during transport because the estimated friction is wrong; a precise end-effector trajectory can still damage a part if contact forces are uncontrolled. The volume therefore treats sensing, planning, control, and task verification as a tightly coupled system.
+
+The engineering path also extends beyond a single industrial arm. Mobile manipulators combine changing base pose with arm kinematics; dexterous grippers introduce multiple independently controlled contacts; bimanual systems create closed kinematic chains through jointly held objects; and deformable materials cannot be described reliably by a single rigid-body pose. Data-driven methods offer a route toward broader object and task generalization, but they add dependencies on dataset coverage, action representation, runtime computation, distribution shift, and safety supervision. These considerations motivate a hybrid approach in which explicit geometry, contact modeling, learned proposals, feedback control, and independent operating limits contribute according to their measurable strengths.
+
+The chapter descriptions below follow the English manuscripts in this repository and expand their introductory topics into a connected overview of implementation choices, expected interfaces, and validation concerns. The volume is intended as a technical and educational reference, not as a record of certified production readiness for any specific robot model or application.
+
+**Chapter 01 — Manipulator Fundamentals.** The opening chapter defines manipulation as intentional modification of an object's state through robotic interaction. A manipulation task is characterized by its initial and desired world states, physical object properties, workspace geometry, tooling, and the relationship between free-space motion and deliberate contact. A useful system decomposition distinguishes task reasoning, object perception, grasp or affordance selection, motion generation, end-effector actuation, and outcome verification. Industrial arms, cobots, mobile manipulators, and dexterous platforms can share this abstraction while imposing different workspace, stiffness, payload, reachability, and safety requirements. Picking an object from a fixture, inserting a connector, tightening a fastener, or handing an item to a human each requires different contact sequences and success criteria. Engineers should document reference frames, end-effector definitions, tool changes, motion envelopes, payload assumptions, error handling, and human access boundaries before developing control algorithms. Fundamental evaluations include reachability, repeatability, cycle time, collision clearance, mechanical stability, and failure recovery. This foundation makes clear why reliable manipulation is an integrated cyber-physical process rather than a visually impressive arm trajectory alone.
+
+**Chapter 02 — Kinematics and Dynamics.** The mathematical foundation begins with forward kinematics: homogeneous transformations chain joint and link frames to locate a tool relative to the robot base. Inverse kinematics searches for joint configurations that achieve a desired end-effector pose while respecting joint limits, multiple-solution branches, singularities, and collision constraints. Jacobians relate joint velocities to Cartesian motion and provide a basis for differential inverse kinematics, manipulability analysis, and singularity detection. Dynamic models add inertia, Coriolis and centrifugal effects, gravity, friction, and externally applied forces, so control can address not only where the arm moves but also which torques and contact wrenches are required. Motion planning must connect these models with feasible velocity, acceleration, and jerk profiles. Tool-center-point calibration, robot-base calibration, payload identification, and accurate reference frames are essential because small errors accumulate into significant contact or insertion failures. Analytical calculations are useful starting points, yet hardware measurements are needed to assess gearbox compliance, backlash, thermal behavior, actuator saturation, and repeatability. A robust implementation checks both geometric feasibility and dynamic feasibility before execution and monitors the difference between expected and measured motion.
+
+**Chapter 03 — Gripper Technologies.** End-effector design determines which objects a robot can physically control and how much uncertainty the manipulation system can tolerate. Parallel-jaw grippers offer simple, reproducible opposing contacts; multi-finger hands provide more diverse contact patterns and in-hand adjustment; suction grippers depend on surface sealing and pressure integrity; and magnetic grippers suit particular ferromagnetic materials and release conditions. Selection requires matching gripping principle to object geometry, material, surface texture, size range, mass, center of gravity, environment, and required placement accuracy. Finger geometry, stroke, actuator type, speed, force, stiffness, and allowable moments influence the practical operating envelope. A gripper should be modeled as part of the robot rather than as an interchangeable command endpoint: the end-effector collision shape, tool frame, compliance, sensing, and failure modes affect reachability and trajectory planning. Workpiece verification through jaw position, pressure, force, or tactile feedback is preferable to assuming that a close command means a successful grasp. Payload tests should include acceleration, orientation changes, vibration, partial contact, and loss of power or vacuum. This chapter connects mechanical selection to the downstream grasp-planning and feedback-control problems.
+
+**Chapter 04 — Object Pose Estimation.** Manipulation requires a transformation between the target object and a usable robot reference frame, often expressed as a six-degree-of-freedom pose in SE(3). Cameras, stereo vision, RGB-D imaging, and point clouds provide complementary observations, while intrinsic and extrinsic calibration determine whether the reported pose is geometrically meaningful to an arm controller. Known-object methods use CAD models, rendered templates, keypoints, feature correspondences, and geometric registration; pose estimation from 2D–3D correspondences often leads to Perspective-n-Point formulations, while depth-based fitting may refine an initial hypothesis. Occlusion, symmetry, reflective surfaces, transparent materials, clutter, and incomplete depth measurements cause ambiguity that must not be hidden by a single confident output. The pipeline should distinguish detection, segmentation, pose inference, uncertainty assessment, and pose verification against the visible scene. Hand-eye calibration is especially important in eye-in-hand or fixed-camera workcells because an accurate camera-relative pose can still yield a poor grasp if the camera-to-robot transform is wrong. System evaluation should report translation and rotation errors, detection/pose success rates, runtime latency, robustness to novel viewpoints, and repeatability after calibration. The result should be a usable state estimate with traceable confidence, not merely an attractive three-dimensional visualization.
+
+**Chapter 05 — Grasp Planning.** Grasp planning chooses where and how a gripper should contact an object, together with the approach and extraction motions necessary to realize that grasp. Classical reasoning uses form closure, force closure, contact wrenches, grasp matrices, friction cones, and geometric constraints to determine whether proposed contacts can resist disturbances. Candidate generation can exploit known object meshes, local surface normals, antipodal contacts, collision-checked approach directions, or grasp proposals inferred from point clouds and RGB-D data. Grasp quality should account for stability, object mass and center of gravity, finger opening, tool reachability, robot configuration, obstruction by neighboring objects, and the subsequent transport or assembly task. In a cluttered bin, a theoretically strong object-level grasp may be inaccessible because the approach path intersects other parts or the container. Task-conditioned selection is therefore essential: a grasp suitable for lifting may block a mating feature needed for insertion. Planning should include pregrasp, contact, closure, lift, transport, release, and recovery states, with perception and force feedback used to confirm transitions. Validation requires repeated trials over pose uncertainty, object variations, friction changes, and disturbances, with failure classification into perception, reach, contact, retention, and placement categories.
+
+**Chapter 06 — Force and Tactile Sensing.** Contact-rich manipulation depends on measuring interaction forces and local surface conditions rather than inferring every physical event from vision alone. Six-axis force–torque sensors can measure a wrist-frame wrench, while distributed tactile arrays reveal contact position, pressure distribution, shear, or incipient slip at the finger surfaces. Raw signals require bias correction, gravity and payload compensation, frame transforms, filtering, and careful timestamp alignment with joint and vision measurements. Contact controllers may combine position and force objectives through impedance, admittance, hybrid force-position control, or task-specific compliant primitives. These approaches help robots insert parts, follow surfaces, grasp fragile objects, and tolerate small pose errors without generating excessive contact loads. However, stiffness tuning and force thresholds must consider sensor bandwidth, control latency, arm dynamics, compliance, and the possibility of abrupt collisions. Tactile slip cues can trigger grip adjustment, while force signatures can help detect contact onset or task completion. The architecture must separate nominal contact regulation from independent protective stops and physical safety mechanisms. Evaluation should inspect contact-force error, force overshoot, insertion success, slip rate, object damage, latency, and recovery after unexpected contact.
+
+**Chapter 07 — Learning-Based Manipulation.** Learning-based manipulation replaces or supplements hand-engineered grasp and motion rules with policies trained from demonstration, simulation, or physical interaction. Imitation learning can reproduce expert behavior from teleoperation, scripted trajectories, or prior successful executions; reinforcement learning optimizes sequential decisions using feedback from simulated or real tasks. Policies may consume RGB or depth imagery, point clouds, proprioception, end-effector poses, task descriptions, force–torque measurements, and tactile observations. The action representation is an important design decision: a policy may output joint commands, Cartesian targets, discrete skills, grasp poses, or short action sequences, each with different latency and supervision needs. Dataset diversity, synchronization, annotation consistency, trajectory alignment, and robot embodiment affect how well a trained policy transfers to new objects or environments. Domain randomization and system identification can reduce simulation-to-real gaps but cannot guarantee transfer to every contact condition. Hybrid architectures can combine learned proposals with classical inverse kinematics, collision checking, impedance control, and bounded runtime safeguards. Model evaluation should report success under unseen objects and poses, policy inference latency, collision and force violations, intervention frequency, and reproducibility of training artifacts. High performance on one benchmark does not establish general manipulation competence.
+
+**Chapter 08 — Bimanual Manipulation.** Two-arm manipulation introduces coupled motion planning, cooperative grasping, internal-force management, and shared task state. When both hands hold one rigid object, their relative poses are constrained by the object's geometry, so the two arms cannot be commanded as independent manipulators without potentially creating collisions, infeasible motion, or excessive contact forces. Centralized planners can reason over a combined joint space, while hierarchical or coordinated controllers divide tasks into complementary roles such as support and active manipulation. Typical behaviors include cooperative carrying, stabilizing a workpiece for tool use, regrasping, handover, and coordinated assembly. Feasibility depends on each arm's workspace, joint limits, relative tool transforms, grasp stability, and the object's mass and compliance. Bimanual systems also need robust hand-eye calibration, synchronized feedback, object-pose estimation, and collision avoidance between the arms and body. Contact sensors and force regulation can distribute loads and mitigate internal stress, but the controller must understand what each arm is mechanically allowed to do. Skill execution should expose synchronization points, expected contacts, recovery states, and safe object-release procedures. Testing should include coupled kinematic failures, asymmetric payloads, timing errors, grip loss, and transitions between one-hand and two-hand support.
+
+**Chapter 09 — General-Purpose Manipulation.** General-purpose manipulation aims to reuse perception, planning, and physical interaction skills across diverse objects, tools, tasks, and environments rather than build a separate fixed sequence for every workcell. A high-level request must be transformed into task-relevant object and affordance understanding, spatial goals, executable action primitives, and verifiable outcomes. Reusable skills may include picking, pushing, opening, inserting, pouring, wiping, tool use, and handover. Language and vision-language representations can help interpret user intent or discover task-relevant object properties, but semantic plausibility does not establish geometric reachability or physical safety. An architecture therefore needs boundaries between high-level task reasoning, grounded perception, object-state estimation, low-level motion generation, and compliant contact execution. Skill composition must track prerequisites, object dependencies, workspace occupation, tool availability, and failure recovery. Generalization should be assessed across unseen shapes, textures, arrangements, illumination, clutter, and object affordances rather than inferred from a familiar demonstration set. The real challenge is dependable adaptation under uncertainty, with clear fallback behavior when object recognition, grasp stability, or task completion cannot be confirmed. This chapter frames generality as a measurable engineering objective rather than an unrestricted claim of universal robotic capability.
+
+**Chapter 10 — Deformable Object Manipulation.** Deformable objects challenge assumptions underlying rigid-object pose estimation and grasp planning because their geometry changes continuously as the robot acts. Cloth, garments, cable bundles, ropes, hoses, flexible packaging, food, and soft materials can bend, twist, fold, stretch, slip, and self-occlude. Instead of describing an object only by one SE(3) pose, perception may estimate keypoints, contours, meshes, graph structures, latent states, or task-specific geometric properties. Simulation can use mass-spring approximations, continuum models, position-based dynamics, or finite-element methods, but each makes tradeoffs between realism, calibration burden, and computational cost. Planning must couple observation, contact selection, deformation prediction, and feedback because a movement can change the set of feasible future grasps. For cable routing or fabric folding, success depends on the resulting shape and constraints rather than only the final gripper pose. Visual, depth, tactile, and force signals provide complementary evidence, particularly when folds or occlusions hide important state. Learned policies may help with complex material responses, yet generalization is sensitive to stiffness, friction, geometry, and initial configuration. Evaluation should report task-state accuracy, damage, tangling, slip, recovery, and variation across material types.
+
+**Chapter 11 — Manipulation Benchmarks.** Manipulation benchmarks replace anecdotal success demonstrations with repeatable tasks, object collections, scoring rules, and evaluation procedures. The manuscript introduces the YCB object set as a shared basis for perception, grasping, and object handling, along with NIST-oriented measurement perspectives and OCRTOC-style cluttered-object challenges. A comprehensive assessment must separate component accuracy from end-to-end task outcomes: object detection, six-degree-of-freedom pose estimation, reachability, collision-free motion, stable grasp, transport, placement, and task completion can fail independently. Metrics may include grasp success rate, placement accuracy, cycle time, contact-force limits, collision frequency, object damage, number of retries, and recovery effectiveness. Benchmark conditions should specify robot and gripper configurations, sensors, object sets, calibration state, environmental variation, and the definitions of success and failure. Split design matters because repeatedly testing on familiar training objects can inflate apparent generalization. Real and simulated benchmarks can complement each other, but simulator results must not be presented as physical validation without transfer evidence. The chapter encourages statistical reporting over repeated trials, transparent uncertainty, and reproducible configurations so that progress reflects robust capability rather than selective demonstrations.
+
+**Chapter 12 — Industrial Manipulation Case Studies.** The final chapter integrates sensing, planning, actuation, and validation in representative industrial manipulation workflows, beginning with random-pose bin picking. A bin-picking robot must identify accessible parts within clutter, estimate relevant geometry or grasp affordances, choose reachable contacts, generate collision-free approach and extraction motions, verify gripping, and update the scene after each extraction. Occlusion, pile changes, reflective or low-texture surfaces, container walls, part entanglement, and tool geometry all affect success. Depending on object and process, a practical design may use CAD-assisted six-degree-of-freedom pose estimation, learned point-cloud grasps, suction selection, or contact-aware insertion logic. The manipulation cell must also coordinate feeders, conveyors, machine interfaces, safety zones, inspection equipment, and exception handling. Success should be measured through sustained cycle-time distributions, bin-clearance rate, grip failure, placement tolerance, intervention demand, and product damage, not one selected pick. Deployment requires maintained calibration, controlled software and model versions, validated payload limits, fault records, and recovery procedures that preserve operator and equipment safety. Case studies illustrate engineering integration opportunities; they are not proof that any particular architecture has already passed factory acceptance, product certification, or long-duration field validation.
+
+Together, these topics define a manipulation lifecycle: **sense and localize the object; model feasible motion and contact; choose and execute an approach; regulate the interaction; verify the result; and learn from failures**. Practical engineering needs interfaces that carry coordinate frames, timestamps, object identity, gripper configuration, reachable poses, force limits, confidence estimates, and task state between subsystems. The most important tests deliberately vary object geometry, grasp pose, payload, friction, clutter, communication latency, and unexpected contact. Simulation can accelerate development and produce useful training data, but a physical robot remains the final reference for actual force behavior, tool reliability, and task success.
+
+The **Physical AI Spider Grid (PAI-SG)** provides a complementary infrastructure perspective. **Edge AI** should retain time-sensitive sensing, local motion and contact control, grasp verification, and protective responses. **On-Premise AI** may coordinate multiple manipulators, large vision models, dataset management, digital twins, training experiments, and shared inference where latency permits. **Cloud AI** supports broader model development, cross-site analytics, long-term knowledge management, and lifecycle governance without becoming an uncontrolled dependency of immediate physical contact. High-level intelligence should remain bounded by robot-local motion feasibility, feedback, and independently engineered safety measures.
+
+This manuscript is an educational and technical reference. Described algorithms, representative examples, and architectural patterns do not constitute certification, safety conformance, or validated performance claims for any particular robot, gripper, industrial cell, or AI model.
+
+---
+
+## Chapter Directory
+
+- [Chapter 01 — Manipulator Fundamentals](Chapter_01_Manipulator_Fundamentals/)
+- [Chapter 02 — Kinematics and Dynamics](Chapter_02_Kinematics_and_Dynamics/)
+- [Chapter 03 — Gripper Technologies](Chapter_03_Gripper_Technologies/)
+- [Chapter 04 — Object Pose Estimation](Chapter_04_Object_Pose_Estimation/)
+- [Chapter 05 — Grasp Planning](Chapter_05_Grasp_Planning/)
+- [Chapter 06 — Force and Tactile Sensing](Chapter_06_Force_and_Tactile_Sensing/)
+- [Chapter 07 — Learning-Based Manipulation](Chapter_07_Learning_Based_Manipulation/)
+- [Chapter 08 — Bimanual Manipulation](Chapter_08_Bimanual_Manipulation/)
+- [Chapter 09 — General-Purpose Manipulation](Chapter_09_General_Purpose_Manipulation/)
+- [Chapter 10 — Deformable Object Manipulation](Chapter_10_Deformable_Object_Manipulation/)
+- [Chapter 11 — Manipulation Benchmarks](Chapter_11_Manipulation_Benchmarks/)
+- [Chapter 12 — Industrial Manipulation Case Studies](Chapter_12_Industrial_Manipulation_Case_Studies/)
+
+---
+
+# Statera Working Group — Physical AI Knowledge Initiative
 
 ## About This Working Group
 
-The Statera Working Group is an open technical knowledge initiative dedicated to building a systematic body of knowledge around **Physical AI, autonomous robotics, embodied intelligence, robot software, AI infrastructure, and intelligent mobility systems**.
+The **Statera Working Group** is an open technical knowledge initiative focused on **Physical AI, autonomous robotics, embodied intelligence, robot software, and intelligent mobility systems**. Its repositories organize technical manuscripts, engineering studies, and reference architectures that connect scientific foundations with system-level design and practical implementation. Coordinated by **Richard Minsoo Go**, the initiative encourages carefully documented, reproducible research and responsible international engineering collaboration.
 
-The repositories maintained under this organization are primarily structured as technical manuscripts, reference architectures, engineering studies, and conceptual books intended to explore the technologies required for the next generation of Physical AI systems.
-
-This initiative is led by **Richard Minsoo Go, Head of AI at Hills Robotics**, with a particular focus on connecting artificial intelligence research with deployable physical systems.
-
-Our objective extends beyond conventional robotics. We are exploring architectures in which robots become intelligent physical agents connected through Edge AI, On-Premise AI, foundation models, world models, simulation environments, data infrastructure, fleet intelligence, and enterprise systems.
+The Statera Library provides structured educational material, while the wider ecosystem connects research, workshops, standards, and a technically focused Guild. Contributions should clearly distinguish tested implementations from conceptual approaches and respect third-party intellectual property, licensing, and confidentiality obligations.
 
 ---
 
-## Hills Robotics
-
-**Hills Robotics** is a robotics technology company based in the Pangyo technology ecosystem in South Korea.
-
-The company originated from autonomous indoor mobile robotics and has developed technologies for autonomous navigation, intelligent mobile robots, robot management systems, and multi-robot operation.
-
-Our current technology roadmap extends significantly beyond conventional indoor AMRs.
-
-We are developing **high-performance autonomous robotic platforms capable of operating in outdoor and complex real-world environments**, where perception, localization, planning, control, multi-sensor fusion, real-time AI inference, safety, and fleet intelligence must operate as an integrated system.
-
-Hills Robotics is a startup with a compact engineering organization. Rather than attempting to compete through manufacturing scale alone, our strategy is to build highly integrated Physical AI architectures capable of connecting robotics, artificial intelligence, data infrastructure, and real-world business operations.
-
-Official Website:
-
-https://hillslogis.com/
-
----
-
-## Physical AI Spider Grid (PASG)
+## Physical AI Spider Grid (PAI-SG)
 
 ![Physical AI Spider Grid](assets/Spider_Grid.png)
 
-The **Physical AI Spider Grid (PASG)** represents our architectural vision for connecting autonomous machines, Edge AI, On-Premise AI, Cloud AI, mobility platforms, and enterprise intelligence into a unified Physical AI ecosystem.
-
-The architecture is designed around three major intelligence layers.
-
-**Edge AI** provides real-time intelligence directly on autonomous machines. Perception, sensor fusion, localization, mapping, planning, control, safety, and real-time inference are executed as close as possible to the physical system.
-
-**On-Premise AI** provides collective intelligence across robots and operational environments. High-performance GPU computing, data lakes, digital twins, simulation, training, fleet orchestration, robot management systems, and enterprise integration can be consolidated into what we describe as an **Intelligence Cabinet**.
-
-**Cloud AI** extends the architecture toward foundation models, global learning, cross-domain knowledge, large-scale model development, and distributed intelligence.
-
-The objective is not merely to build another generation of mobile robots.
-
-We intend to push **Edge AI and On-Premise AI toward the practical frontier of contemporary artificial intelligence**, while maintaining the deterministic control, reliability, safety, latency, and operational constraints required by real physical systems.
-
-Physical AI becomes substantially more valuable when intelligence is connected to actual business problems. Therefore, PASG is designed to connect autonomous machines with operational workflows, enterprise systems, data infrastructure, fleet management, simulation, optimization, and business decision processes.
-
-The result is an architecture in which AI does not simply analyze the physical world. It can **perceive, understand, decide, coordinate, act, learn, and continuously improve within it.**
-
----
-
-## Beyond Conventional Mobile Robots
-
-The robotic systems currently under development at Hills Robotics should not be understood simply as conventional mobility robots.
-
-Our direction includes **high-performance autonomous outdoor robotic platforms** designed for demanding real-world missions and environments.
-
-These systems combine high-performance onboard computing, multi-modal sensing, autonomous navigation, real-time perception, localization, planning, safety systems, and Edge AI. At the infrastructure level, they can be connected to an Intelligence Cabinet providing On-Premise AI, GPU computing, fleet intelligence, data management, digital twins, simulation, training, and operational orchestration.
-
-This creates a distributed intelligence architecture spanning:
-
-**Physical Robot → Edge AI → Physical AI Spider Grid → Intelligence Cabinet / On-Premise AI → Cloud AI → Enterprise & Business Systems**
-
-Some next-generation outdoor autonomous platforms and related technologies are not yet presented on the current Hills Robotics public website.
-
-For information regarding these systems, please contact us directly.
+The **Physical AI Spider Grid (PAI-SG)** describes an architectural approach for integrating **Edge AI**, **On-Premise AI**, and **Cloud AI** across distributed physical robotic systems. For manipulation, the robot edge hosts time-sensitive sensing, motion execution, and contact feedback; on-premise infrastructure can host shared perception, digital twins, GPU-intensive training and evaluation, and multi-robot coordination; cloud services can support lifecycle analytics, model improvement, and knowledge exchange. The appropriate partition must be justified using latency, availability, safety, privacy, security, and bandwidth requirements. PAI-SG is a reference concept, not a claim that every included capability is fully implemented or certified.
 
 ---
 
 ## Global Collaboration
 
-Hills Robotics is currently participating in multiple projects in Korea and internationally.
-
-We are actively interested in building relationships with organizations that can complement our technology with **global sales networks, distribution channels, system integration capabilities, manufacturing ecosystems, AI infrastructure, robotics technologies, research capabilities, or strategic investment.**
-
-Several technology and business collaborations are already underway. Some partners, projects, system architectures, and commercial programs cannot be publicly disclosed because they are subject to confidentiality and business agreements.
-
-We believe that the emerging Physical AI ecosystem cannot be built by a single company.
-
-It requires a global network connecting robotics companies, AI researchers, semiconductor and computing companies, sensor manufacturers, software developers, universities, system integrators, industrial customers, investors, and global distribution partners.
-
-We have now begun our serious exploration of the **Physical AI frontier**, and we welcome connections with people and organizations who want to build this ecosystem together.
+Researchers, engineers, developers, universities, and industrial organizations are invited to contribute technical perspectives, reproducible experiments, issue reports, literature reviews, and practical case studies. Collaboration should make assumptions, datasets, hardware constraints, evaluation procedures, and licensing conditions explicit. The initiative welcomes international dialogue while respecting organizational confidentiality and contributor ownership.
 
 ---
 
 ## Research, Contribution, and Donation
 
-The repositories of the Statera Working Group are intended to contribute to the broader technical discussion around Physical AI.
-
-Researchers, engineers, developers, companies, universities, and independent contributors interested in these subjects are welcome to connect with us.
-
-If you would like to collaborate on Physical AI or autonomous robotics, participate in research or technology development, discuss international business cooperation, propose technology or platform integration, contribute technical knowledge, or support this GitHub knowledge initiative through sponsorship or donation, please contact us.
+Research contributions may include documentation corrections, reproducible code, model evaluations, architecture discussions, testing procedures, and references to openly shareable engineering results. Contributions and any voluntary financial support are subject to applicable organizational rules and must not imply preferential technical endorsement. No donation is necessary to read the publicly available material in this repository. The working group does not warrant that manuscript examples are suitable for unattended or safety-critical deployment without independent engineering validation.
 
 ---
 
 ## Contact
 
-**Richard Minsoo Go**  
-Head of AI, Hills Robotics  
-Statera Working Group
-
-**Personal / Research Contact:**  
-gominsoo888@gmail.com
-
-**Hills Robotics / Business Contact:**  
-minsoo.go@hillslogis.com
-
-**Hills Robotics:**  
-https://hillslogis.com/
-
-For inquiries regarding **next-generation outdoor autonomous robotic platforms, Physical AI Spider Grid, Intelligence Cabinet, Edge AI, or On-Premise AI architectures** that are not yet publicly presented on the company website, please contact us directly.
-
----
-
-**Physical AI Spider Grid (PASG)**  
-*Connecting Physical Intelligence — From Edge to Collective Intelligence — For a Smarter Real World*
-
-**Many Robots · One Intelligence · A Smarter Tomorrow**
-
----
-
-# Statera Working Group — Physical AI 지식 프로젝트
-
-> **저장소 상태: 원고 업로드 진행 중**  
-> 현재 이 저장소의 원고 및 기술 자료를 준비하여 업로드하고 있습니다. 순차적으로 업데이트될 예정입니다.
-
-
-## 워킹 그룹 소개
-
-Statera Working Group은 **피지컬 AI(Physical AI), 자율주행 로보틱스(Autonomous Robotics), 체화 지능(Embodied Intelligence), 로봇 소프트웨어(Robot Software), AI 인프라(AI Infrastructure), 지능형 모빌리티(Intelligent Mobility)**에 관한 체계적인 기술 지식 체계를 구축하기 위한 오픈 기술 지식 프로젝트입니다.
-
-이 GitHub Organization의 저장소들은 차세대 Physical AI 시스템에 필요한 기술을 연구하고 정리하기 위한 기술 원고, 참조 아키텍처(Reference Architecture), 엔지니어링 연구 및 개념서 형태로 구성되고 있습니다.
-
-이 프로젝트는 **Hills Robotics의 Head of AI인 Richard Minsoo Go**가 주도하고 있으며, 인공지능 연구를 실제 물리 시스템에 적용 가능한 기술 구조로 연결하는 것을 중요한 목표로 하고 있습니다.
-
-우리가 연구하는 대상은 기존 로봇 기술에 한정되지 않습니다. 로봇이 엣지 AI(Edge AI), 온프레미스 AI(On-Premise AI), 파운데이션 모델(Foundation Model), 월드 모델(World Model), 시뮬레이션(Simulation), 데이터 인프라(Data Infrastructure), 플릿 인텔리전스(Fleet Intelligence), 기업 시스템(Enterprise System)과 연결된 지능형 물리 에이전트(Intelligent Physical Agent)로 발전하는 구조를 연구하고 있습니다.
-
----
-
-## Hills Robotics
-
-**Hills Robotics**는 대한민국 판교 기술 생태계를 기반으로 활동하는 로보틱스 기술 기업입니다.
-
-회사는 실내 자율주행 모바일 로봇(Autonomous Indoor Mobile Robot)을 기반으로 성장했으며, 자율주행(Autonomous Navigation), 지능형 이동 로봇(Intelligent Mobile Robot), 로봇 관리 시스템(Robot Management System), 다중 로봇 운영(Multi-Robot Operation) 기술을 개발해 왔습니다.
-
-현재 Hills Robotics의 기술 로드맵은 기존 실내 AMR의 범위를 크게 넘어가고 있습니다.
-
-우리는 실외 및 복잡한 실제 환경에서 운용할 수 있는 **고성능 자율주행 로봇 플랫폼(High-Performance Autonomous Robotic Platform)**을 개발하고 있습니다. 이러한 시스템에서는 인지(Perception), 위치추정(Localization), 경로계획(Planning), 제어(Control), 다중 센서 융합(Multi-Sensor Fusion), 실시간 AI 추론(Real-Time AI Inference), 안전(Safety), 플릿 인텔리전스(Fleet Intelligence)가 하나의 통합 시스템으로 동작해야 합니다.
-
-Hills Robotics는 소규모 엔지니어링 조직을 가진 스타트업입니다. 단순한 제조 규모의 경쟁보다는 로보틱스, 인공지능, 데이터 인프라와 실제 비즈니스 운영을 연결하는 고도화된 Physical AI 아키텍처 구축을 중요한 전략으로 추진하고 있습니다.
-
-회사 홈페이지:
-
-https://hillslogis.com/
-
----
-
-## Physical AI Spider Grid (PASG)
-
-![Physical AI Spider Grid](assets/Spider_Grid.png)
-
-**Physical AI Spider Grid(PASG)**는 자율주행 로봇, Edge AI, On-Premise AI, Cloud AI, 모빌리티 플랫폼과 기업 인텔리전스(Enterprise Intelligence)를 하나의 Physical AI 생태계로 연결하기 위한 우리의 아키텍처 비전입니다.
-
-Edge AI에서는 로봇에 직접 탑재된 컴퓨팅 시스템을 기반으로 인지, 센서 융합, 위치추정, 매핑, 경로계획, 제어, 안전 및 실시간 AI 추론을 수행합니다.
-
-On-Premise AI는 여러 로봇과 운영 환경을 연결하는 집단 지능(Collective Intelligence)을 담당합니다. 고성능 GPU 컴퓨팅, 데이터 레이크(Data Lake), 디지털 트윈(Digital Twin), 시뮬레이션, 학습(Training), 플릿 오케스트레이션(Fleet Orchestration), RMS 및 기업 시스템 연동 기능을 우리가 **Intelligence Cabinet**이라고 부르는 구조에 통합할 수 있습니다.
-
-Cloud AI는 이를 파운데이션 모델(Foundation Model), 글로벌 학습(Global Learning), 도메인 간 지식(Cross-Domain Knowledge), 대규모 모델 개발 및 분산 지능(Distributed Intelligence)의 영역으로 확장합니다.
-
-우리의 목표는 단순히 새로운 이동 로봇을 만드는 것이 아닙니다.
-
-우리는 실제 물리 시스템이 요구하는 결정론적 제어(Deterministic Control), 신뢰성(Reliability), 안전(Safety), 지연시간(Latency) 및 운영 제약을 충족하면서 **Edge AI와 On-Premise AI를 현대 인공지능 기술의 실용적 최전선까지 발전시키는 것**을 목표로 합니다.
-
-또한 Physical AI는 실제 비즈니스 문제와 연결될 때 더 큰 가치를 만들 수 있습니다. PASG는 자율 시스템을 운영 워크플로(Operational Workflow), 기업 시스템, 데이터 인프라, 플릿 관리, 시뮬레이션, 최적화 및 비즈니스 의사결정 과정과 연결하도록 설계되고 있습니다.
-
-궁극적으로 AI가 물리 세계를 단순히 분석하는 것을 넘어 **인지하고(Perceive), 이해하고(Understand), 판단하고(Decide), 협업하고(Coordinate), 행동하고(Act), 학습하며(Learn), 지속적으로 개선하는(Continuously Improve)** 구조를 만드는 것이 목표입니다.
-
----
-
-## 기존 모바일 로봇을 넘어
-
-현재 Hills Robotics가 개발하고 있는 로봇 시스템은 일반적인 이동형 로봇만으로 이해해서는 안 됩니다.
-
-우리의 개발 방향에는 실제 환경의 고난도 임무를 수행하기 위한 **고성능 실외 자율주행 로봇 플랫폼(High-Performance Outdoor Autonomous Robotic Platform)**이 포함되어 있습니다.
-
-이러한 시스템은 고성능 온보드 컴퓨팅(Onboard Computing), 다중 센서(Multi-Modal Sensing), 자율주행, 실시간 인지, 위치추정, 경로계획, 안전 시스템 및 Edge AI를 통합합니다. 인프라 계층에서는 Intelligence Cabinet을 통해 On-Premise AI, GPU 컴퓨팅, 플릿 인텔리전스, 데이터 관리, 디지털 트윈, 시뮬레이션, 학습 및 운영 오케스트레이션과 연결될 수 있습니다.
-
-전체 구조는 다음과 같은 분산 지능(Distributed Intelligence) 아키텍처로 발전합니다.
-
-**Physical Robot → Edge AI → Physical AI Spider Grid → Intelligence Cabinet / On-Premise AI → Cloud AI → Enterprise & Business Systems**
-
-현재 Hills Robotics 공식 홈페이지에는 이러한 차세대 실외 자율주행 플랫폼 및 일부 관련 기술이 아직 공개되어 있지 않습니다.
-
-관련 시스템에 대한 자세한 내용은 별도로 문의해 주시기 바랍니다.
-
----
-
-## 글로벌 협업
-
-Hills Robotics는 현재 한국뿐만 아니라 여러 글로벌 프로젝트를 진행하고 있습니다.
-
-특히 **글로벌 판매망(Global Sales Network), 유통 채널(Distribution Channel), 시스템 통합(System Integration), 제조 생태계(Manufacturing Ecosystem), AI 인프라, 로보틱스 기술, 연구 역량 또는 전략적 투자 역량**을 통해 상호 보완할 수 있는 글로벌 파트너와의 협력을 적극적으로 모색하고 있습니다.
-
-현재도 여러 기술 및 비즈니스 협력이 진행되고 있습니다. 다만 일부 파트너, 프로젝트, 시스템 아키텍처 및 상업 프로그램은 기밀유지 및 비즈니스 계약에 따라 공개할 수 없습니다.
-
-Physical AI 생태계는 한 회사만으로 구축할 수 없다고 생각합니다.
-
-로봇 기업, AI 연구자, 반도체 및 컴퓨팅 기업, 센서 제조사, 소프트웨어 개발자, 대학, 시스템 통합 기업, 산업 고객, 투자자 및 글로벌 유통 파트너가 연결되는 국제적인 네트워크가 필요합니다.
-
-우리는 이제 본격적으로 **Physical AI의 새로운 영역을 개척하기 시작했으며**, 이 생태계를 함께 만들어 갈 세계 각국의 기업과 전문가들의 연결을 환영합니다.
-
----
-
-## 연구·기여·후원
-
-Statera Working Group의 저장소들은 Physical AI에 관한 기술적 논의를 확장하고 지식을 축적하는 것을 목적으로 합니다.
-
-관련 분야의 연구자, 엔지니어, 개발자, 기업, 대학 및 독립 기여자의 참여와 교류를 환영합니다.
-
-Physical AI 및 자율주행 로보틱스 공동개발, 연구 협력, 글로벌 사업 협력, 기술 및 플랫폼 통합, GitHub 기술자료 기여 또는 본 GitHub 지식 프로젝트에 대한 후원 및 Donation에 관심이 있다면 연락해 주시기 바랍니다.
-
----
-
-## Contact
-
-**Richard Minsoo Go**  
-Head of AI, Hills Robotics  
-Statera Working Group
-
-**개인 / 연구 연락처:**  
-gominsoo888@gmail.com
-
-**Hills Robotics / 비즈니스 연락처:**  
-minsoo.go@hillslogis.com
-
-**Hills Robotics:**  
-https://hillslogis.com/
-
-현재 회사 홈페이지에 공개되지 않은 **차세대 실외 자율주행 로봇 플랫폼, Physical AI Spider Grid, Intelligence Cabinet, Edge AI 및 On-Premise AI 아키텍처**와 관련한 문의는 별도로 연락해 주시기 바랍니다.
-
----
-
-**Physical AI Spider Grid (PASG)**  
-*Connecting Physical Intelligence — From Edge to Collective Intelligence — For a Smarter Real World*
-
-**Many Robots · One Intelligence · A Smarter Tomorrow**
+- **Coordinator:** Richard Minsoo Go
+- **Email:** [gominsoo888@gmail.com](mailto:gominsoo888@gmail.com)
+- **Professional email:** [minsoo.go@hillslogis.com](mailto:minsoo.go@hillslogis.com)
+- **LinkedIn:** [Richard Minsoo Go](https://www.linkedin.com/in/ACoAAE9zpOEBysVwMVitPiTSBZFTYakIHHJ9yEo)
